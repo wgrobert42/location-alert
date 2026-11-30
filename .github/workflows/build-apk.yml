@@ -130,6 +130,7 @@ jobs:
         run: |
           ls -la smoke || exit 0
           gh release delete smoke-test --cleanup-tag -y || true
+          find smoke -type f -size 0 -delete   # GitHub rejects empty uploads
           gh release create smoke-test smoke/*.png smoke/*.log \
             --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "Pruebas automáticas (emulador)" \

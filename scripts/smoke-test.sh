@@ -11,9 +11,18 @@ FAIL=0
 log() { echo "[smoke] $*" | tee -a "$OUT/smoke.log"; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; log "screenshot $1"; }
 geo() { adb emu geo fix "$2" "$1" >/dev/null; log "gps -> $1,$2"; }   # geo LAT LON
-dump_ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; }
+dump_ui() {
+  rm -f "$OUT/ui.xml"
+  for attempt in 1 2 3 4; do
+    local out; out=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1)
+    if echo "$out" | grep -q "dumped to"; then adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1; return 0; fi
+    log "ui dump attempt $attempt failed: $out"
+    sleep 3
+  done
+  return 1
+}
 find_text() {
-  dump_ui
+  dump_ui || return 0
   python3 - "$1" "$OUT/ui.xml" <<'PY'
 import re, sys
 want, path = sys.argv[1], sys.argv[2]
@@ -30,11 +39,14 @@ for m in re.finditer(r"<node [^>]*>", xml):
             break
 PY
 }
+# tap_text TEXT [FALLBACK_X FALLBACK_Y]
 tap_text() {
   local xy; xy=$(find_text "$1")
+  if [ -z "$xy" ] && [ $# -ge 3 ]; then xy="$2 $3"; log "using fallback position for '$1'"; fi
   if [ -z "$xy" ]; then log "NOT FOUND: $1"; FAIL=1; return 1; fi
   adb shell input tap $xy; log "tap '$1' at $xy"
 }
+front() { adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 3; }
 expect_text() {
   if [ -n "$(find_text "$1")" ]; then log "OK: '$1' on screen"; else log "MISSING: '$1'"; FAIL=1; fi
 }
@@ -70,14 +82,16 @@ sleep 25
 shot 01-inicio
 expect_text "Alex"
 
-tap_text "Nuevo destino"; sleep 15
+tap_text "Nuevo destino"; sleep 25
 shot 02-elegir-destino
-tap_text "Buscar parada o dirección"; sleep 1
-adb shell input text "Atocha"; sleep 8
+tap_text "Buscar parada o dirección" 620 205; sleep 2
+adb shell input text "Atocha"; sleep 10
 shot 03-busqueda
-adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2
+adb shell input keyevent 4; sleep 2        # hide the keyboard
+tap_text "Volver" 80 205; sleep 3          # leave the picker without closing the app
+front
 
-tap_text "Casa"; sleep 15
+tap_text "Casa"; sleep 20
 shot 04-viaje
 expect_text "Cibeles"
 
@@ -88,6 +102,7 @@ shot 05-alarma
 expect_text "Tu parada"
 
 tap_text "Ya voy"; sleep 3
+front
 tap_text "Viajes"; sleep 3
 shot 06-viajes
 tap_text "Ajustes"; sleep 3
