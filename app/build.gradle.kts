@@ -24,7 +24,8 @@ android {
         targetSdk = 35
         versionCode = runNumber
         versionName = "1.0.$runNumber"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // Phones only; the emulator smoke test passes -PallAbis to include x86_64.
+        if (!project.hasProperty("allAbis")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
