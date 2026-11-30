@@ -10,7 +10,8 @@ FAIL=0
 
 log() { echo "[smoke] $*" | tee -a "$OUT/smoke.log"; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; log "screenshot $1"; }
-geo() { adb emu geo fix "$2" "$1" >/dev/null; log "gps -> $1,$2"; }   # geo LAT LON
+# geo LAT LON — sent a few times, as a real GPS keeps reporting
+geo() { for i in 1 2 3; do adb emu geo fix "$2" "$1" >> "$OUT/geo.log" 2>&1; sleep 1; done; log "gps -> $1,$2"; }
 dump_ui() {
   rm -f "$OUT/ui.xml"
   for attempt in 1 2 3 4; do
@@ -100,6 +101,7 @@ geo 40.4186 -3.6962; sleep 8
 geo 40.4190 -3.6948; sleep 10
 shot 05-alarma
 expect_text "Tu parada"
+adb shell dumpsys location > "$OUT/location.txt" 2>&1 || true
 
 tap_text "Ya voy"; sleep 3
 front
@@ -113,6 +115,7 @@ shot 08-inicio-oscuro
 
 adb logcat -d -b crash > "$OUT/crash.log" || true
 if [ -s "$OUT/crash.log" ]; then log "CRASHES FOUND:"; head -40 "$OUT/crash.log" | tee -a "$OUT/smoke.log"; FAIL=1; else log "no crashes"; fi
-adb logcat -d | grep -i -E "miparada|maplibre|AndroidRuntime" | tail -200 > "$OUT/app.log" || true
+adb logcat -d -s MiParada:V > "$OUT/miparada.log" || true
+adb logcat -d | grep -i -E "AndroidRuntime|LocationManagerService|GnssLocationProvider|FusedLocation" | tail -200 > "$OUT/app.log" || true
 log "result: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"
 exit 0

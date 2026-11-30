@@ -8,6 +8,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
+import android.util.Log
 import com.miparada.core.Fix
 import com.miparada.core.LatLon
 import kotlinx.coroutines.channels.awaitClose
@@ -22,10 +23,19 @@ class LocationSource(context: Context) {
         if (Build.VERSION.SDK_INT >= 28) manager.isLocationEnabled
         else manager.isProviderEnabled(LocationManager.GPS_PROVIDER) || manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
 
+    /**
+     * Every useful provider that is switched on. Listening to fused, GPS and network
+     * together is the most robust across phones; duplicate fixes are dropped later
+     * (a fix must be newer than the previous one).
+     */
     private fun providers(): List<String> {
         val enabled = manager.getProviders(true)
-        if (Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in enabled) return listOf(LocationManager.FUSED_PROVIDER)
-        return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { it in enabled }
+        val wanted = buildList {
+            if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+        }
+        return wanted.filter { it in enabled }
     }
 
     @SuppressLint("MissingPermission")
@@ -38,6 +48,7 @@ class LocationSource(context: Context) {
         // All four methods implemented: before Android 11 they are abstract and a lambda would crash.
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
+                Log.d(TAG, "fix ${location.provider} acc=${location.accuracy} t=${location.time}")
                 trySend(location.toFix())
             }
 
@@ -47,18 +58,22 @@ class LocationSource(context: Context) {
             override fun onProviderDisabled(provider: String) = Unit
         }
         lastKnown()?.let { trySend(it) }
-        runCatching {
-            for (provider in providers()) {
-                manager.requestLocationUpdates(provider, intervalMs, 0f, listener, Looper.getMainLooper())
-            }
+        val providers = providers()
+        Log.d(TAG, "requesting $providers every ${intervalMs}ms (enabled: ${manager.getProviders(true)})")
+        for (provider in providers) {
+            runCatching { manager.requestLocationUpdates(provider, intervalMs, 0f, listener, Looper.getMainLooper()) }
+                .onFailure { Log.w(TAG, "cannot use $provider", it) }
         }
         awaitClose { manager.removeUpdates(listener) }
     }
 }
 
+private const val TAG = "MiParada"
+
 fun Location.toFix() = Fix(
     pos = LatLon(latitude, longitude),
-    accuracyM = if (hasAccuracy()) accuracy else 999f,
+    // A fix without an accuracy value is treated as moderate, not discarded.
+    accuracyM = if (hasAccuracy()) accuracy else 100f,
     speedMps = if (hasSpeed()) speed else null,
     timeMs = time,
 )
