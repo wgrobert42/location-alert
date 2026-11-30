@@ -18,6 +18,7 @@ import com.miparada.core.TripEvent
 import com.miparada.core.TripRecord
 import com.miparada.core.TripStatus
 import com.miparada.core.TripTracker
+import com.miparada.core.acceptFix
 import com.miparada.core.distanceMeters
 import com.miparada.core.updateIntervalMs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -98,7 +99,7 @@ class TripService : LifecycleService() {
         trackJob = lifecycleScope.launch {
             interval
                 .flatMapLatest { location.updates(it) }
-                .filter { it.accuracyM <= 500f }
+                .filter { acceptFix(it, lastFix, System.currentTimeMillis()) }
                 .collect { onFix(active, it) }
         }
     }
