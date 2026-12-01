@@ -41,7 +41,15 @@ for m in re.finditer(r"<node [^>]*>", xml):
 PY
 }
 # tap_text TEXT [FALLBACK_X FALLBACK_Y]
+dismiss_system_dialogs() {
+  local w; w=$(find_text "isn't responding")
+  if [ -n "$w" ]; then
+    local x; x=$(find_text "Wait")
+    [ -n "$x" ] && adb shell input tap $x && log "dismissed a system 'not responding' dialog"
+  fi
+}
 tap_text() {
+  dismiss_system_dialogs
   local xy; xy=$(find_text "$1")
   if [ -z "$xy" ] && [ $# -ge 3 ]; then xy="$2 $3"; log "using fallback position for '$1'"; fi
   if [ -z "$xy" ]; then log "NOT FOUND: $1"; FAIL=1; return 1; fi
@@ -54,6 +62,10 @@ TAB_Y=2205
 expect_text() {
   if [ -n "$(find_text "$1")" ]; then log "OK: '$1' on screen"; else log "MISSING: '$1'"; FAIL=1; fi
 }
+
+# Emulator system dialogs ("X isn't responding") would block every tap: hide them.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell settings put secure anr_show_background 0 || true
 
 log "installing"
 adb install -r "$APK" | tee -a "$OUT/smoke.log"
