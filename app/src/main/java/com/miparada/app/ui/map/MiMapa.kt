@@ -153,7 +153,9 @@ fun MiMapa(
     }
 
     // Marker position glides between fixes.
-    LaunchedEffect(user) { motion.moveTo(user) }
+    LaunchedEffect(user) {
+        motion.moveTo(user)
+    }
 
     // Radius grows from zero for a new destination and springs to new values.
     val lastDestination = remember { arrayOfNulls<LatLon>(1) }
@@ -175,6 +177,8 @@ fun MiMapa(
         val s = style ?: return@LaunchedEffect
         val userSrc = s.getSource(MapStyle.SOURCE_USER) as? GeoJsonSource
         val routeSrc = s.getSource(MapStyle.SOURCE_ROUTE) as? GeoJsonSource
+        var n = 0
+        Log.d("MiParada", "overlay collector start: userSrc=${userSrc != null} routeSrc=${routeSrc != null}")
         snapshotFlow { Triple(motion.current, currentDestination, currentShowRoute) }.collect { (u, d, route) ->
             // Synchronous: these change every frame, and async updates would keep replacing
             // each other before any is applied, so the bus would never be drawn.
@@ -182,6 +186,11 @@ fun MiMapa(
                 userSrc?.setGeoJsonSync(GeoJson.point(u))
                 routeSrc?.setGeoJsonSync(if (route) GeoJson.line(u, d) else GeoJson.line(null, null))
             }.onFailure { Log.w("MiParada", "user overlay update failed", it) }
+            if (n++ % 60 == 0) {
+                val uf = runCatching { userSrc?.querySourceFeatures(null)?.size }.getOrNull()
+                val rf = runCatching { routeSrc?.querySourceFeatures(null)?.size }.getOrNull()
+                Log.d("MiParada", "overlay #$n u=$u d=$d route=$route busMode=$busMode userFeatures=$uf routeFeatures=$rf")
+            }
         }
     }
     LaunchedEffect(style) {
@@ -199,6 +208,11 @@ fun MiMapa(
     // Bus instead of the dot during a trip, with a pulsing orange halo.
     LaunchedEffect(style, busMode) {
         val s = style ?: return@LaunchedEffect
+        Log.d(
+            "MiParada",
+            "busMode=$busMode layers: bus=${s.getLayer(MapStyle.BUS_LAYER) != null} dot=${s.getLayer(MapStyle.USER_DOT_LAYER) != null} " +
+                "halo=${s.getLayer(MapStyle.USER_HALO_LAYER) != null} image=${s.getImage(MapStyle.BUS_IMAGE) != null}",
+        )
         runCatching {
             s.getLayer(MapStyle.BUS_LAYER)?.setProperties(PropertyFactory.visibility(if (busMode) Property.VISIBLE else Property.NONE))
             s.getLayer(MapStyle.USER_DOT_LAYER)?.setProperties(PropertyFactory.visibility(if (busMode) Property.NONE else Property.VISIBLE))

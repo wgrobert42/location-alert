@@ -119,6 +119,10 @@ for p in "40.4181 -3.6987" "40.4183 -3.6979"; do
   set -- $p; adb emu geo fix "$2" "$1" >> "$OUT/geo.log" 2>&1; sleep 1
 done
 shot 04b-viaje-autobus-movido
+# Home screen during the trip: the map card should show the bus too.
+tap_text "Volver" 80 205; sleep 4
+shot 04c-inicio-durante-viaje
+tap_text "Ver viaje"; sleep 4
 
 # Leave the app (as if watching another app) and arrive: the alarm must cover the screen.
 adb shell input keyevent 3; sleep 3
