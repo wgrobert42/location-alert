@@ -10,7 +10,9 @@ con el móvil sin miedo a pasarte.
 
 1. Abre el enlace en el móvil y descarga el archivo.
 2. Ábrelo. Si Android lo pide, permite "Instalar apps de origen desconocido" para tu navegador.
-3. Al abrir Mi Parada, acepta la ubicación y las notificaciones.
+3. Al abrir Mi Parada, acepta la ubicación y las notificaciones, y activa
+   "Mostrar sobre otras aplicaciones" cuando la app te lo sugiera: así la alarma
+   ocupa toda la pantalla aunque estés usando otra app.
 
 Las versiones nuevas se instalan encima de la anterior sin perder tus favoritos ni tu historial.
 
@@ -19,8 +21,10 @@ Las versiones nuevas se instalan encima de la anterior sin perder tus favoritos 
 - Pulsa **+** o **Elegir mi parada**.
 - Busca la dirección, **mantén pulsado** un punto del mapa o **toca una parada azul**.
 - Ajusta a qué distancia quieres el aviso (400 m por defecto) y pulsa **Activar alarma**.
-- Ya puedes bloquear el móvil. Un minuto antes notarás una vibración corta y, al
-  llegar, sonará la alarma hasta que pulses **Ya voy** (se apaga sola a los 2 minutos).
+- Durante el viaje tu posición es un autobús que se mueve en tiempo real por el mapa.
+- Ya puedes bloquear el móvil o usar otras apps. Un minuto antes notarás una vibración
+  corta y, al llegar, el viaje se guarda solo como completado y la alarma ocupa toda la
+  pantalla durante un minuto (se cierra sola; **Ya voy** la para antes).
 
 ## Cómo avisa
 
