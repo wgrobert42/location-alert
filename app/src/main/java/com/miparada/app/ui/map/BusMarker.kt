@@ -8,10 +8,6 @@ import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.miparada.app.R
 import com.miparada.core.LatLon
@@ -43,12 +39,13 @@ fun busMarkerBitmap(context: Context): Bitmap {
 /**
  * Smooth marker motion: each new fix starts a linear glide from where the marker is
  * now to the new position, lasting as long as the gap between fixes, so the bus never
- * jumps and never stops between readings.
+ * jumps and never stops between readings. Every animation frame is pushed straight to
+ * [onFrame] (no state observation in between), so the map moves on every frame.
  */
-@Stable
 class MarkerMotion {
-    private var from by mutableStateOf<LatLon?>(null)
-    private var to by mutableStateOf<LatLon?>(null)
+    var onFrame: ((LatLon?) -> Unit)? = null
+    private var from: LatLon? = null
+    private var to: LatLon? = null
     private val progress = Animatable(1f)
     private var lastAt = 0L
 
@@ -63,6 +60,7 @@ class MarkerMotion {
         if (target == null) {
             from = null
             to = null
+            onFrame?.invoke(null)
             return
         }
         val now = SystemClock.uptimeMillis()
@@ -73,6 +71,7 @@ class MarkerMotion {
         val duration = (now - lastAt).coerceIn(250L, 1_500L).toInt()
         lastAt = now
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(duration, easing = LinearEasing))
+        onFrame?.invoke(current)
+        progress.animateTo(1f, tween(duration, easing = LinearEasing)) { onFrame?.invoke(current) }
     }
 }

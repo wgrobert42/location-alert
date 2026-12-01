@@ -6,13 +6,8 @@ import android.view.Gravity
 import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -44,6 +39,7 @@ import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Point
+import kotlinx.coroutines.isActive
 
 /**
  * The app's map. Draws the user (blue dot, or a live bus during a trip), the
@@ -86,18 +82,11 @@ fun MiMapa(
     val longPress by rememberUpdatedState(onLongPress)
     val busStop by rememberUpdatedState(onBusStop)
     val userMoved by rememberUpdatedState(onUserMovedMap)
-    val currentDestination by rememberUpdatedState(destination)
-    val currentShowRoute by rememberUpdatedState(showRoute)
 
     val motion = remember { MarkerMotion() }
     val radius = remember { Animatable(0f) }
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val pulseT = pulse.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1_700, easing = FastOutSlowInEasing), RepeatMode.Restart),
-        label = "pulseT",
-    )
+    val overlays = remember { MapOverlays() }
+    motion.onFrame = overlays::pushUser
 
     DisposableEffect(lifecycle, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -159,50 +148,34 @@ fun MiMapa(
 
     // Radius grows from zero for a new destination and springs to new values.
     val lastDestination = remember { arrayOfNulls<LatLon>(1) }
-    LaunchedEffect(destination, radiusM) {
+    LaunchedEffect(destination, radiusM, showRoute) {
+        overlays.destination = destination
+        overlays.showRoute = showRoute
         if (radiusM == null || destination == null) {
             radius.snapTo(0f)
             lastDestination[0] = destination
+            overlays.pushDestination(0f)
             return@LaunchedEffect
         }
         if (destination != lastDestination[0]) {
             radius.snapTo(0f)
             lastDestination[0] = destination
         }
-        radius.animateTo(radiusM.toFloat(), spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow))
+        overlays.pushDestination(radius.value)
+        radius.animateTo(radiusM.toFloat(), spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow)) {
+            overlays.pushDestination(value)
+        }
     }
 
-    // Per-frame map updates, outside composition.
+    // When the style (re)loads, hand its sources to the overlay pusher and redraw everything.
     LaunchedEffect(style) {
-        val s = style ?: return@LaunchedEffect
-        val userSrc = s.getSource(MapStyle.SOURCE_USER) as? GeoJsonSource
-        val routeSrc = s.getSource(MapStyle.SOURCE_ROUTE) as? GeoJsonSource
-        var n = 0
-        Log.d("MiParada", "overlay collector start: userSrc=${userSrc != null} routeSrc=${routeSrc != null}")
-        snapshotFlow { Triple(motion.current, currentDestination, currentShowRoute) }.collect { (u, d, route) ->
-            // Synchronous: these change every frame, and async updates would keep replacing
-            // each other before any is applied, so the bus would never be drawn.
-            runCatching {
-                userSrc?.setGeoJsonSync(GeoJson.point(u))
-                routeSrc?.setGeoJsonSync(if (route) GeoJson.line(u, d) else GeoJson.line(null, null))
-            }.onFailure { Log.w("MiParada", "user overlay update failed", it) }
-            if (n++ % 60 == 0) {
-                val uf = runCatching { userSrc?.querySourceFeatures(null)?.size }.getOrNull()
-                val rf = runCatching { routeSrc?.querySourceFeatures(null)?.size }.getOrNull()
-                Log.d("MiParada", "overlay #$n u=$u d=$d route=$route busMode=$busMode userFeatures=$uf routeFeatures=$rf")
-            }
+        val s = style ?: run {
+            overlays.detach() // a new style is loading; its sources come with it
+            return@LaunchedEffect
         }
-    }
-    LaunchedEffect(style) {
-        val s = style ?: return@LaunchedEffect
-        val destSrc = s.getSource(MapStyle.SOURCE_DEST) as? GeoJsonSource
-        val radiusSrc = s.getSource(MapStyle.SOURCE_RADIUS) as? GeoJsonSource
-        snapshotFlow { currentDestination to radius.value }.collect { (d, r) ->
-            runCatching {
-                destSrc?.setGeoJsonSync(GeoJson.point(d))
-                radiusSrc?.setGeoJsonSync(GeoJson.circle(d, if (r > 1f) r.toDouble() else null))
-            }.onFailure { Log.w("MiParada", "destination overlay update failed", it) }
-        }
+        overlays.attach(s)
+        overlays.pushDestination(radius.value)
+        overlays.pushUser(motion.current)
     }
 
     // Bus instead of the dot during a trip, with a pulsing orange halo.
@@ -229,12 +202,16 @@ fun MiMapa(
             return@LaunchedEffect
         }
         runCatching { halo.setProperties(PropertyFactory.circleColor("#FF6A00")) }
-        snapshotFlow { pulseT.value }.collect { t ->
-            runCatching {
-                halo.setProperties(
-                    PropertyFactory.circleRadius(22f + 24f * t),
-                    PropertyFactory.circleOpacity(0.38f * (1f - t)),
-                )
+        // Pulse driven frame by frame: a ring that grows and fades every 1.7 s.
+        while (isActive) {
+            withFrameMillis { ms ->
+                val t = FastOutSlowInEasing.transform((ms % 1_700L) / 1_700f)
+                runCatching {
+                    halo.setProperties(
+                        PropertyFactory.circleRadius(22f + 24f * t),
+                        PropertyFactory.circleOpacity(0.38f * (1f - t)),
+                    )
+                }
             }
         }
     }
@@ -300,4 +277,48 @@ private fun frame(
         else -> return
     }
     if (animate) m.animateCamera(update, 900) else m.moveCamera(update)
+}
+
+/**
+ * Writes the overlay sources directly. Called on every animation frame (bus glide,
+ * radius spring), so it uses synchronous updates and never waits for recomposition.
+ */
+private class MapOverlays {
+    private var user: GeoJsonSource? = null
+    private var route: GeoJsonSource? = null
+    private var dest: GeoJsonSource? = null
+    private var radius: GeoJsonSource? = null
+    private var userPos: LatLon? = null
+    var destination: LatLon? = null
+    var showRoute: Boolean = true
+
+    fun attach(style: Style) {
+        user = style.getSource(MapStyle.SOURCE_USER) as? GeoJsonSource
+        route = style.getSource(MapStyle.SOURCE_ROUTE) as? GeoJsonSource
+        dest = style.getSource(MapStyle.SOURCE_DEST) as? GeoJsonSource
+        radius = style.getSource(MapStyle.SOURCE_RADIUS) as? GeoJsonSource
+    }
+
+    fun detach() {
+        user = null
+        route = null
+        dest = null
+        radius = null
+    }
+
+    fun pushUser(u: LatLon?) {
+        userPos = u
+        runCatching {
+            user?.setGeoJsonSync(GeoJson.point(u))
+            route?.setGeoJsonSync(if (showRoute) GeoJson.line(u, destination) else GeoJson.line(null, null))
+        }.onFailure { Log.w("MiParada", "user overlay update failed", it) }
+    }
+
+    fun pushDestination(radiusM: Float) {
+        runCatching {
+            dest?.setGeoJsonSync(GeoJson.point(destination))
+            radius?.setGeoJsonSync(GeoJson.circle(destination, if (radiusM > 1f) radiusM.toDouble() else null))
+        }.onFailure { Log.w("MiParada", "destination overlay update failed", it) }
+        pushUser(userPos)
+    }
 }

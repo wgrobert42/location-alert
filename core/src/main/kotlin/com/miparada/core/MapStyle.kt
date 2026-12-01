@@ -139,7 +139,7 @@ object MapStyle {
             """{"id":"radius-line","type":"line","source":"$SOURCE_RADIUS",
                 "paint":{"line-color":"$ORANGE","line-width":1.5,"line-opacity":0.6}}""",
             """{"id":"route-line","type":"line","source":"$SOURCE_ROUTE","layout":{"line-cap":"round"},
-                "paint":{"line-color":"$ORANGE","line-width":3,"line-dasharray":[0.5,2]}}""",
+                "paint":{"line-color":"$ORANGE","line-width":3.5,"line-opacity":0.9,"line-dasharray":[1.2,1.4]}}""",
             """{"id":"dest-dot","type":"circle","source":"$SOURCE_DEST",
                 "paint":{"circle-radius":10,"circle-color":"$ORANGE","circle-stroke-color":"#FFFFFF","circle-stroke-width":3}}""",
             """{"id":"dest-center","type":"circle","source":"$SOURCE_DEST",
