@@ -4,7 +4,7 @@
 set -u
 PKG=com.miparada.app
 OUT=smoke
-APK=app/build/outputs/apk/debug/app-debug.apk
+APK=app/build/outputs/apk/qa/app-qa.apk
 mkdir -p "$OUT"
 FAIL=0
 
@@ -48,6 +48,9 @@ tap_text() {
   adb shell input tap $xy; log "tap '$1' at $xy"
 }
 front() { adb shell am start -n $PKG/.MainActivity >/dev/null 2>&1; sleep 3; }
+tap_xy() { adb shell input tap "$1" "$2"; log "tap $3 at $1 $2"; }
+# Bottom bar slots on a 1080 px wide screen: Inicio, Favoritos, +, Viajes, Ajustes
+TAB_Y=2205
 expect_text() {
   if [ -n "$(find_text "$1")" ]; then log "OK: '$1' on screen"; else log "MISSING: '$1'"; FAIL=1; fi
 }
@@ -56,6 +59,7 @@ log "installing"
 adb install -r "$APK" | tee -a "$OUT/smoke.log"
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p; done
 adb shell appops set $PKG USE_FULL_SCREEN_INTENT allow || true
+adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow || true
 adb shell dumpsys deviceidle whitelist +$PKG >/dev/null || true
 adb shell settings put secure location_mode 3 || true
 
@@ -92,25 +96,36 @@ adb shell input keyevent 4; sleep 2        # hide the keyboard
 tap_text "Volver" 80 205; sleep 3          # leave the picker without closing the app
 front
 
-tap_text "Casa"; sleep 20
-shot 04-viaje
+tap_text "Casa"; sleep 12
 expect_text "Cibeles"
+# Drive towards Cibeles with a fix every second: the bus should glide along.
+for p in "40.4171 -3.7027" "40.4173 -3.7019" "40.4175 -3.7011" "40.4177 -3.7003" "40.4179 -3.6995"; do
+  set -- $p; adb emu geo fix "$2" "$1" >> "$OUT/geo.log" 2>&1; sleep 1
+done
+shot 04-viaje-autobus
+for p in "40.4181 -3.6987" "40.4183 -3.6979"; do
+  set -- $p; adb emu geo fix "$2" "$1" >> "$OUT/geo.log" 2>&1; sleep 1
+done
+shot 04b-viaje-autobus-movido
 
-geo 40.4180 -3.6985; sleep 8
-geo 40.4186 -3.6962; sleep 8
-geo 40.4190 -3.6948; sleep 10
-shot 05-alarma
+# Leave the app (as if watching another app) and arrive: the alarm must cover the screen.
+adb shell input keyevent 3; sleep 3
+geo 40.4186 -3.6962; sleep 3
+geo 40.4190 -3.6948; sleep 8
+shot 05-alarma-sobre-otras-apps
 expect_text "Tu parada"
-adb shell dumpsys location > "$OUT/location.txt" 2>&1 || true
+sleep 2
+shot 05b-alarma-animada
+tap_text "Ya voy" 540 2190; sleep 4
 
-tap_text "Ya voy"; sleep 3
 front
-tap_text "Viajes"; sleep 3
+tap_xy 756 $TAB_Y Viajes; sleep 4
 shot 06-viajes
-tap_text "Ajustes"; sleep 3
+expect_text "Cibeles"
+tap_xy 972 $TAB_Y Ajustes; sleep 4
 shot 07-ajustes
 tap_text "Oscuro"; sleep 2
-tap_text "Inicio"; sleep 12
+tap_xy 108 $TAB_Y Inicio; sleep 10
 shot 08-inicio-oscuro
 
 adb logcat -d -b crash > "$OUT/crash.log" || true

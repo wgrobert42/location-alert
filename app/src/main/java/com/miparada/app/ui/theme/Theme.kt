@@ -1,6 +1,10 @@
 package com.miparada.app.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -100,10 +104,34 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
+/** Light/dark switch cross-fades every colour instead of snapping. */
+@Composable
+private fun anim(c: Color, label: String): Color =
+    animateColorAsState(c, tween(durationMillis = 450, easing = FastOutSlowInEasing), label = label).value
+
+@Composable
+private fun animatedScheme(target: ColorScheme): ColorScheme {
+    return target.copy(
+        primary = anim(target.primary, "primary"),
+        secondary = anim(target.secondary, "secondary"),
+        onSecondary = anim(target.onSecondary, "onSecondary"),
+        background = anim(target.background, "background"),
+        onBackground = anim(target.onBackground, "onBackground"),
+        surface = anim(target.surface, "surface"),
+        onSurface = anim(target.onSurface, "onSurface"),
+        surfaceVariant = anim(target.surfaceVariant, "surfaceVariant"),
+        onSurfaceVariant = anim(target.onSurfaceVariant, "onSurfaceVariant"),
+        outline = anim(target.outline, "outline"),
+        outlineVariant = anim(target.outlineVariant, "outlineVariant"),
+        inverseSurface = anim(target.inverseSurface, "inverseSurface"),
+        inverseOnSurface = anim(target.inverseOnSurface, "inverseOnSurface"),
+    )
+}
+
 @Composable
 fun MiParadaTheme(dark: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
+        colorScheme = animatedScheme(if (dark) DarkColors else LightColors),
         typography = AppTypography,
         shapes = AppShapes,
         content = content,

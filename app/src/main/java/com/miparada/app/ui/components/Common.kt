@@ -1,6 +1,8 @@
 package com.miparada.app.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +23,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -49,9 +53,8 @@ fun PillButton(
     Box(
         modifier
             .height(height)
-            .clip(CircleShape)
+            .pressClickable(shape = CircleShape, pressedScale = 0.96f, enabled = enabled, onClick = onClick)
             .background(if (enabled) container else container.copy(alpha = 0.4f))
-            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -74,9 +77,8 @@ fun CircleIconButton(
         modifier
             .size(size)
             .then(if (elevated) Modifier.shadow(6.dp, CircleShape) else Modifier)
-            .clip(CircleShape)
-            .background(container)
-            .clickable(onClick = onClick),
+            .pressClickable(shape = CircleShape, pressedScale = 0.88f, onClick = onClick)
+            .background(container),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painter, contentDescription, tint = tint, modifier = Modifier.size(size * 0.46f))
@@ -98,9 +100,8 @@ fun ActionCard(title: String, subtitle: String, onClick: () -> Unit, modifier: M
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .pressClickable(shape = RoundedCornerShape(26.dp), pressedScale = 0.97f, onClick = onClick)
             .background(Orange)
-            .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -117,9 +118,11 @@ fun ActionCard(title: String, subtitle: String, onClick: () -> Unit, modifier: M
 fun SoftCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     Box(
         modifier
-            .clip(RoundedCornerShape(24.dp))
+            .then(
+                if (onClick != null) Modifier.pressClickable(shape = RoundedCornerShape(24.dp), pressedScale = 0.97f, onClick = onClick)
+                else Modifier.clip(RoundedCornerShape(24.dp)),
+            )
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(18.dp),
     ) { content() }
 }
@@ -136,13 +139,18 @@ fun InkCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 
 @Composable
 fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
-    val bg = if (selected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceVariant
-    val fg = if (selected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface
+    val bg by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceVariant,
+        tween(260), label = "pillBg",
+    )
+    val fg by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
+        tween(260), label = "pillFg",
+    )
     Box(
         Modifier
-            .clip(CircleShape)
-            .background(bg)
-            .clickable(onClick = onClick)
+            .pressClickable(shape = CircleShape, pressedScale = 0.92f, onClick = onClick)
+            .drawBehind { drawRect(bg) }
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) { Text(text, style = MaterialTheme.typography.labelMedium, color = fg) }
 }

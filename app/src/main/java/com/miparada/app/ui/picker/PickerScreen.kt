@@ -1,8 +1,20 @@
 package com.miparada.app.ui.picker
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +78,7 @@ import com.miparada.app.trip.LiveLocation
 import com.miparada.app.ui.components.CircleIconButton
 import com.miparada.app.ui.components.FilterPill
 import com.miparada.app.ui.components.PillButton
+import com.miparada.app.ui.components.pressClickable
 import com.miparada.app.ui.map.MiMapa
 import com.miparada.app.ui.theme.Orange
 import com.miparada.core.Favorite
@@ -191,57 +204,71 @@ fun PickerScreen(
                     }
                 }
             }
-            if (query.trim().length >= 3) {
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .shadow(8.dp, RoundedCornerShape(22.dp))
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.surface),
-                ) {
-                    when {
-                        results.isEmpty() -> Text(
-                            if (searching) "Buscando…" else "Sin resultados. Prueba con otra dirección o mantén pulsado el mapa.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(18.dp),
-                        )
-                        else -> LazyColumn(Modifier.heightIn(max = 340.dp)) {
-                            items(results) { place ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable { choose(place, "Dirección") }.padding(horizontal = 18.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(painterResource(R.drawable.ic_pin), null, tint = Orange, modifier = Modifier.size(20.dp))
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(place.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (place.address.isNotEmpty()) {
-                                            Text(place.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            AnimatedVisibility(
+                visible = query.trim().length >= 3,
+                enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(200)),
+            ) {
+                Column {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .shadow(8.dp, RoundedCornerShape(22.dp))
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .animateContentSize(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)),
+                    ) {
+                        when {
+                            results.isEmpty() -> Text(
+                                if (searching) "Buscando…" else "Sin resultados. Prueba con otra dirección o mantén pulsado el mapa.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(18.dp),
+                            )
+                            else -> LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                                items(results) { place ->
+                                    Row(
+                                        Modifier.animateItem().fillMaxWidth().clickable { choose(place, "Dirección") }.padding(horizontal = 18.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(painterResource(R.drawable.ic_pin), null, tint = Orange, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(place.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            if (place.address.isNotEmpty()) {
+                                                Text(place.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
                                         }
-                                    }
-                                    fix?.let {
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(formatDistance(distanceMeters(it.pos, place.latLon)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        fix?.let {
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(formatDistance(distanceMeters(it.pos, place.latLon)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            } else if (selected == null) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "Busca arriba, mantén pulsado el mapa o toca una parada azul",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .shadow(4.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                )
+            }
+            AnimatedVisibility(
+                visible = query.trim().length < 3 && selected == null,
+                enter = fadeIn(tween(220)) + slideInVertically(spring(dampingRatio = 0.8f)) { -it / 2 },
+                exit = fadeOut(tween(150)),
+            ) {
+                Column {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Busca arriba, mantén pulsado el mapa o toca una parada azul",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .shadow(4.dp, CircleShape)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                    )
+                }
             }
         }
 
@@ -255,8 +282,8 @@ fun PickerScreen(
             )
             AnimatedVisibility(
                 visible = selected != null,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(200)),
             ) {
                 val place = selected ?: return@AnimatedVisibility
                 val favorite = favorites.firstOrNull { it.place.sameSpot(place) }
@@ -283,12 +310,19 @@ fun PickerScreen(
                         }
                         Spacer(Modifier.width(8.dp))
                         Box(
-                            Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { if (favorite != null) onRemoveFavorite(favorite) else askFavorite = true },
+                            Modifier.size(44.dp)
+                                .pressClickable(shape = CircleShape, pressedScale = 0.85f) { if (favorite != null) onRemoveFavorite(favorite) else askFavorite = true }
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (favorite != null) Icon(Icons.Filled.Star, "Quitar de favoritos", tint = Orange, modifier = Modifier.size(22.dp))
-                            else Icon(painterResource(R.drawable.ic_star_border), "Guardar en favoritos", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                            AnimatedContent(
+                                targetState = favorite != null,
+                                transitionSpec = { (scaleIn(spring(0.4f, Spring.StiffnessMedium)) + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
+                                label = "star",
+                            ) { isFav ->
+                                if (isFav) Icon(Icons.Filled.Star, "Quitar de favoritos", tint = Orange, modifier = Modifier.size(22.dp))
+                                else Icon(painterResource(R.drawable.ic_star_border), "Guardar en favoritos", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                            }
                         }
                     }
                     Spacer(Modifier.height(18.dp))

@@ -13,6 +13,8 @@ data class TripUi(
     val fix: Fix? = null,
     val ringing: Boolean = false,
     val plan: AlertPlan? = null,
+    /** When the user entered the alert radius; the trip is already saved as completed. */
+    val arrivedAt: Long? = null,
 )
 
 object TripState {
@@ -22,4 +24,9 @@ object TripState {
 /** Latest known position, from the trip service or from the screens while visible. */
 object LiveLocation {
     val fix = MutableStateFlow<Fix?>(null)
+}
+
+/** Whether one of the app's screens is in front of the user. */
+object AppVisibility {
+    val foreground = MutableStateFlow(false)
 }

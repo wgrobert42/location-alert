@@ -15,22 +15,29 @@ import com.miparada.app.search.PlaceSearch
 import com.miparada.core.ActiveTrip
 import com.miparada.core.Fix
 import com.miparada.core.TripEvent
-import com.miparada.core.TripRecord
+import com.miparada.core.TripSnapshot
 import com.miparada.core.TripStatus
 import com.miparada.core.TripTracker
 import com.miparada.core.acceptFix
 import com.miparada.core.distanceMeters
+import com.miparada.core.finishTrip
 import com.miparada.core.updateIntervalMs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.math.min
 
-/** Foreground service that follows the user to the stop and fires the alarm. */
+/**
+ * Foreground service that follows the user to the stop. On arrival the trip is saved
+ * as completed straight away (nothing to tap) and the alarm plays for up to a minute.
+ */
 class TripService : LifecycleService() {
     private lateinit var location: LocationSource
     private lateinit var alarm: AlarmController
@@ -51,21 +58,21 @@ class TripService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_CANCEL -> {
-                finish(TripStatus.CANCELLED)
+                cancelTrip()
                 return START_NOT_STICKY
             }
             ACTION_DISMISS -> {
-                finish(TripStatus.COMPLETED)
+                endAlarm()
                 return START_NOT_STICKY
             }
         }
         val active = Repository.data.value.active
         if (active == null) {
-            stopSelf()
+            if (TripState.ui.value?.ringing != true) stopSelf()
             return START_NOT_STICKY
         }
         if (!promote(active)) {
-            finish(TripStatus.CANCELLED)
+            cancelTrip()
             return START_NOT_STICKY
         }
         // A fresh start (new destination) resets everything; a system restart resumes.
@@ -85,6 +92,7 @@ class TripService : LifecycleService() {
         trackJob?.cancel()
         trackJob = null
         alarm.stop()
+        tracker = null
         firstFix = null
         lastFix = null
         lastNotificationText = null
@@ -97,7 +105,9 @@ class TripService : LifecycleService() {
         TripState.ui.value = TripUi(active, plan = alarm.plan(settings))
         interval.value = 5_000L
         trackJob = lifecycleScope.launch {
-            interval
+            // While a screen is showing the trip, ask for a fix every second so the bus moves live.
+            combine(interval, AppVisibility.foreground) { policy, visible -> if (visible) min(policy, LIVE_INTERVAL_MS) else policy }
+                .distinctUntilChanged()
                 .flatMapLatest { location.updates(it) }
                 .filter { acceptFix(it, lastFix, System.currentTimeMillis()) }
                 .collect { onFix(active, it) }
@@ -120,18 +130,26 @@ class TripService : LifecycleService() {
         updateNotification(active, snapshot)
         for (event in events) when (event) {
             TripEvent.PreAlert -> alarm.preAlert(active.destination, settings)
-            TripEvent.Arrived -> arrive(active)
+            TripEvent.Arrived -> arrive(active, snapshot)
         }
     }
 
-    private fun arrive(active: ActiveTrip) {
+    /** Inside the radius: the trip is over. Save it, stop tracking, ring. */
+    private fun arrive(active: ActiveTrip, snapshot: TripSnapshot) {
+        val now = System.currentTimeMillis()
+        val covered = coveredMeters()
         trackJob?.cancel()
         trackJob = null
-        TripState.ui.update { it?.copy(ringing = true) }
-        alarm.start(active.destination, Repository.data.value.settings)
+        Repository.update { finishTrip(it, TripStatus.COMPLETED, now, covered, UUID.randomUUID().toString()) }
+        TripState.ui.update { it?.copy(ringing = true, arrivedAt = now) }
+        Notifications.post(this, Notifications.ID_TRIP, Notifications.trip(this, active, snapshot))
+        alarm.start(active.destination, Repository.data.value.settings, snapshot.remainingM, now)
     }
 
-    private fun updateNotification(active: ActiveTrip, snapshot: com.miparada.core.TripSnapshot) {
+    private fun coveredMeters(): Double =
+        firstFix?.let { a -> lastFix?.let { b -> distanceMeters(a.pos, b.pos) } } ?: 0.0
+
+    private fun updateNotification(active: ActiveTrip, snapshot: TripSnapshot) {
         val n = Notifications.trip(this, active, snapshot)
         val text = n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()
         if (text != lastNotificationText) {
@@ -148,29 +166,23 @@ class TripService : LifecycleService() {
     }
 
     private fun onAlarmTimedOut() {
-        val place = Repository.data.value.active?.destination
-        finish(TripStatus.COMPLETED)
+        val place = TripState.ui.value?.active?.destination
+        endAlarm()
         if (place != null) Notifications.post(this, Notifications.ID_ALERT + 1, Notifications.arrived(this, place))
     }
 
-    private fun finish(status: TripStatus) {
-        val covered = firstFix?.let { a -> lastFix?.let { b -> distanceMeters(a.pos, b.pos) } } ?: 0.0
+    /** User cancelled before arriving (or the trip could not start). */
+    private fun cancelTrip() {
+        val covered = coveredMeters()
+        Repository.update { finishTrip(it, TripStatus.CANCELLED, System.currentTimeMillis(), covered, UUID.randomUUID().toString()) }
+        stopEverything()
+    }
+
+    /** The alarm is over (dismissed or timed out); the trip was already saved on arrival. */
+    private fun endAlarm() = stopEverything()
+
+    private fun stopEverything() {
         reset()
-        tracker = null
-        val active = Repository.data.value.active
-        if (active != null) {
-            val record = TripRecord(
-                id = UUID.randomUUID().toString(),
-                origin = active.origin,
-                destination = active.destination,
-                startedAt = active.startedAt,
-                endedAt = System.currentTimeMillis(),
-                distanceM = covered,
-                status = status,
-                favoriteLabel = active.favoriteLabel,
-            )
-            Repository.update { it.copy(active = null, trips = it.trips + record) }
-        }
         TripState.ui.value = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -186,6 +198,7 @@ class TripService : LifecycleService() {
         const val ACTION_START = "com.miparada.app.action.START"
         const val ACTION_CANCEL = "com.miparada.app.action.CANCEL"
         const val ACTION_DISMISS = "com.miparada.app.action.DISMISS"
+        private const val LIVE_INTERVAL_MS = 1_000L
 
         fun intent(context: Context, action: String) = Intent(context, TripService::class.java).setAction(action)
 

@@ -71,7 +71,7 @@ object Notifications {
         val title = "Te aviso a ${formatDistance(active.radiusM.toDouble())} de ${active.destination.name}"
         val text = when {
             snapshot == null -> "Buscando tu ubicación…"
-            snapshot.arrived -> "¡Has llegado a tu parada!"
+            snapshot.arrived -> "¡Has llegado! Viaje completado"
             else -> buildString {
                 append("Faltan ${formatDistance(snapshot.remainingM)}")
                 snapshot.etaSeconds?.let { append(" · ~${formatDuration(it)}") }
@@ -131,7 +131,7 @@ object Notifications {
             .setSmallIcon(R.drawable.ic_stat_bus)
             .setColor(ORANGE)
             .setContentTitle("Has llegado a ${place.name}")
-            .setContentText("La alarma se apagó sola tras dos minutos.")
+            .setContentText("Viaje completado. La alarma se apagó sola.")
             .setSilent(true)
             .setAutoCancel(true)
             .setContentIntent(openApp(context))

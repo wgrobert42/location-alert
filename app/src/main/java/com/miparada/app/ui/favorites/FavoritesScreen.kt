@@ -39,7 +39,9 @@ import androidx.compose.ui.unit.dp
 import com.miparada.app.ui.components.ArrowCircle
 import com.miparada.app.ui.components.IconBadge
 import com.miparada.app.ui.components.PillButton
+import com.miparada.app.ui.components.enterStaggered
 import com.miparada.app.ui.components.favoriteIcon
+import com.miparada.app.ui.components.pressClickable
 import com.miparada.app.ui.theme.Orange
 import com.miparada.core.Favorite
 
@@ -58,7 +60,7 @@ fun FavoritesScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text("Favoritos", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.onBackground)
+            Text("Favoritos", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.enterStaggered(0))
             Spacer(Modifier.height(4.dp))
             Text(
                 "Toca uno para activar la alarma al momento",
@@ -68,7 +70,7 @@ fun FavoritesScreen(
             Spacer(Modifier.height(8.dp))
         }
         if (favorites.isEmpty()) {
-            item {
+            item(key = "empty") {
                 Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Aún no tienes favoritos", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(4.dp))
@@ -83,10 +85,10 @@ fun FavoritesScreen(
         items(favorites, key = { it.id }) { f ->
             Row(
                 Modifier
+                    .animateItem()
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .pressClickable(shape = RoundedCornerShape(24.dp), pressedScale = 0.97f) { onStart(f) }
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { onStart(f) }
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -106,7 +108,7 @@ fun FavoritesScreen(
                 ArrowCircle(container = Orange)
             }
         }
-        item {
+        item(key = "add") {
             Spacer(Modifier.height(4.dp))
             PillButton("Añadir favorito", onClick = onAdd, modifier = Modifier.fillMaxWidth())
         }

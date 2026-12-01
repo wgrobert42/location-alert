@@ -27,6 +27,8 @@ data class PermissionStatus(
     val fullScreen: Boolean,
     val batteryUnrestricted: Boolean,
     val locationOn: Boolean,
+    /** "Mostrar sobre otras apps": lets the alarm fill the screen while another app is open. */
+    val overlay: Boolean,
 ) {
     companion object {
         fun read(context: Context): PermissionStatus {
@@ -40,6 +42,7 @@ data class PermissionStatus(
                 fullScreen = fullScreen,
                 batteryUnrestricted = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
                 locationOn = LocationSource(context).isLocationEnabled(),
+                overlay = Settings.canDrawOverlays(context),
             )
         }
 
@@ -57,6 +60,9 @@ private fun Context.launch(intent: Intent) {
 
 fun openAppSettings(context: Context) =
     context.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+
+fun openOverlaySettings(context: Context) =
+    context.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
 
 fun openLocationSettings(context: Context) = context.launch(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
 

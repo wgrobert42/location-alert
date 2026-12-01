@@ -1,5 +1,12 @@
 package com.miparada.app.ui.trip
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +29,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,8 +44,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.miparada.app.R
 import com.miparada.app.trip.TripUi
+import com.miparada.app.ui.components.AnimatedDistance
+import com.miparada.app.ui.components.AnimatedProgressBar
 import com.miparada.app.ui.components.CircleIconButton
 import com.miparada.app.ui.components.PillButton
+import com.miparada.app.ui.components.enterStaggered
+import com.miparada.app.ui.components.pressClickable
 import com.miparada.app.ui.map.MiMapa
 import com.miparada.app.ui.theme.Orange
 import com.miparada.core.AlertPlan
@@ -54,6 +70,10 @@ fun alertModeText(plan: AlertPlan?): Pair<Int, String> = when {
 fun TripScreen(trip: TripUi, dark: Boolean, onBack: () -> Unit, onCancel: () -> Unit) {
     val snap = trip.snapshot
     val dest = trip.active.destination
+    // The camera follows the bus until the user moves the map; "Centrar" brings it back.
+    var following by remember { mutableStateOf(true) }
+    var recenter by remember { mutableIntStateOf(0) }
+
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         MiMapa(
             modifier = Modifier.fillMaxSize(),
@@ -61,8 +81,11 @@ fun TripScreen(trip: TripUi, dark: Boolean, onBack: () -> Unit, onCancel: () -> 
             user = trip.fix?.pos,
             destination = dest.latLon,
             radiusM = trip.active.radiusM.toDouble(),
-            frameKey = snap?.let { (it.remainingM / 300).toInt() },
-            bottomPaddingDp = 330,
+            busMode = true,
+            autoFrame = following,
+            frameKey = (snap?.let { (it.remainingM / 100).toInt() } ?: -1) to recenter,
+            bottomPaddingDp = 340,
+            onUserMovedMap = { following = false },
         )
         @Suppress("DEPRECATION")
         CircleIconButton(
@@ -71,10 +94,33 @@ fun TripScreen(trip: TripUi, dark: Boolean, onBack: () -> Unit, onCancel: () -> 
             onClick = onBack,
             modifier = Modifier.statusBarsPadding().padding(16.dp),
         )
+        AnimatedVisibility(
+            visible = !following,
+            enter = scaleIn(spring(0.55f, Spring.StiffnessMedium)) + fadeIn(),
+            exit = scaleOut() + fadeOut(),
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
+        ) {
+            Row(
+                Modifier
+                    .shadow(6.dp, CircleShape)
+                    .pressClickable(shape = CircleShape) {
+                        following = true
+                        recenter++
+                    }
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_my_location), null, tint = Orange, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Centrar", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
 
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .enterStaggered(0, distance = 80.dp)
                 .fillMaxWidth()
                 .shadow(16.dp, RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
                 .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
@@ -86,11 +132,11 @@ fun TripScreen(trip: TripUi, dark: Boolean, onBack: () -> Unit, onCancel: () -> 
             Text(dest.name, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    snap?.let { formatDistance(it.remainingM) } ?: "—",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                if (snap != null) {
+                    AnimatedDistance(snap.remainingM, MaterialTheme.typography.displayMedium, MaterialTheme.colorScheme.onSurface)
+                } else {
+                    Text("—", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.onSurface)
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (snap == null) "buscando señal GPS…" else "restantes",
@@ -100,9 +146,7 @@ fun TripScreen(trip: TripUi, dark: Boolean, onBack: () -> Unit, onCancel: () -> 
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                Box(Modifier.fillMaxWidth(snap?.progress ?: 0f).height(8.dp).clip(CircleShape).background(Orange))
-            }
+            AnimatedProgressBar(snap?.progress ?: 0f, track = MaterialTheme.colorScheme.surfaceVariant, fill = Orange)
             Spacer(Modifier.height(16.dp))
             Column(
                 Modifier
@@ -130,7 +174,7 @@ fun TripScreen(trip: TripUi, dark: Boolean, onBack: () -> Unit, onCancel: () -> 
             }
             Spacer(Modifier.height(14.dp))
             PillButton(
-                "Cancelar alarma",
+                "Cancelar viaje",
                 onClick = onCancel,
                 modifier = Modifier.fillMaxWidth(),
                 container = MaterialTheme.colorScheme.surfaceVariant,

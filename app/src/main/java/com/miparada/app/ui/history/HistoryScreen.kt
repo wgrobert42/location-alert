@@ -34,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.miparada.app.ui.components.FilterPill
+import com.miparada.app.ui.components.enterStaggered
+import com.miparada.app.ui.components.pressClickable
 import com.miparada.app.ui.formatWhen
 import com.miparada.app.ui.theme.Orange
 import com.miparada.core.Place
@@ -57,7 +59,7 @@ fun HistoryScreen(trips: List<TripRecord>, contentPadding: PaddingValues, onRepe
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text("Mis viajes", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.onBackground)
+            Text("Mis viajes", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.enterStaggered(0))
             Spacer(Modifier.height(4.dp))
             Text(
                 if (trips.size == 1) "1 viaje en total" else "${trips.size} viajes en total",
@@ -74,7 +76,7 @@ fun HistoryScreen(trips: List<TripRecord>, contentPadding: PaddingValues, onRepe
             Spacer(Modifier.height(6.dp))
         }
         if (shown.isEmpty()) {
-            item {
+            item(key = "empty") {
                 Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Aún no hay viajes aquí", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(4.dp))
@@ -86,19 +88,20 @@ fun HistoryScreen(trips: List<TripRecord>, contentPadding: PaddingValues, onRepe
                 }
             }
         }
-        items(shown, key = { it.id }) { trip -> TripCard(trip) { onRepeat(trip.destination) } }
+        items(shown, key = { it.id }) { trip ->
+            TripCard(trip, Modifier.animateItem()) { onRepeat(trip.destination) }
+        }
     }
 }
 
 @Composable
-private fun TripCard(trip: TripRecord, onClick: () -> Unit) {
+private fun TripCard(trip: TripRecord, modifier: Modifier, onClick: () -> Unit) {
     val completed = trip.status == TripStatus.COMPLETED
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .pressClickable(shape = RoundedCornerShape(24.dp), pressedScale = 0.97f, onClick = onClick)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
             .padding(18.dp),
     ) {
         Text(

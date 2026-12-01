@@ -39,6 +39,9 @@ import com.miparada.app.R
 import com.miparada.app.trip.LiveLocation
 import com.miparada.app.trip.TripUi
 import com.miparada.app.ui.components.ActionCard
+import com.miparada.app.ui.components.AnimatedCount
+import com.miparada.app.ui.components.enterStaggered
+import com.miparada.app.ui.components.pressClickable
 import com.miparada.app.ui.components.IconBadge
 import com.miparada.app.ui.components.NoticeCard
 import com.miparada.app.ui.components.favoriteIcon
@@ -77,7 +80,7 @@ fun HomeScreen(
             .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(20.dp))
-        Row(verticalAlignment = Alignment.Top) {
+        Row(Modifier.enterStaggered(0), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 val name = data.settings.name.trim()
                 Text(
@@ -90,7 +93,7 @@ fun HomeScreen(
                 }
             }
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(Orange).clickable(onClick = onOpenSettings),
+                Modifier.size(48.dp).pressClickable(shape = CircleShape, pressedScale = 0.88f, onClick = onOpenSettings).background(Orange),
                 contentAlignment = Alignment.Center,
             ) {
                 val initial = data.settings.name.trim().firstOrNull()?.uppercase()
@@ -99,20 +102,22 @@ fun HomeScreen(
             }
         }
 
-        for (n in notices) {
+        for ((i, n) in notices.withIndex()) {
             Spacer(Modifier.height(14.dp))
-            NoticeCard(n.title, n.text, n.action, n.onClick)
+            NoticeCard(n.title, n.text, n.action, n.onClick, Modifier.enterStaggered(1 + i))
         }
 
         Spacer(Modifier.height(22.dp))
         Text(
-            if (trip != null) "Tu viaje" else "Tu ubicación",
+            if (trip != null) "Tu viaje en directo" else "Tu ubicación",
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.enterStaggered(2),
         )
         Spacer(Modifier.height(10.dp))
         Box(
             Modifier
+                .enterStaggered(3)
                 .fillMaxWidth()
                 .height(230.dp)
                 .shadow(2.dp, RoundedCornerShape(28.dp))
@@ -124,7 +129,9 @@ fun HomeScreen(
                 user = (trip?.fix ?: fix)?.pos,
                 destination = trip?.active?.destination?.latLon,
                 radiusM = trip?.active?.radiusM?.toDouble(),
+                busMode = trip != null,
                 interactive = false,
+                frameKey = trip?.snapshot?.let { (it.remainingM / 150).toInt() },
                 paddingDp = 36,
             )
             // Tapping the card opens the full map.
@@ -134,9 +141,8 @@ fun HomeScreen(
                     .align(Alignment.BottomEnd)
                     .padding(14.dp)
                     .shadow(4.dp, CircleShape)
-                    .clip(CircleShape)
+                    .pressClickable(shape = CircleShape) { if (trip != null) onOpenTrip() else onPickDestination() }
                     .background(MaterialTheme.colorScheme.surface)
-                    .clickable { if (trip != null) onOpenTrip() else onPickDestination() }
                     .padding(horizontal = 20.dp, vertical = 12.dp),
             ) {
                 Text(if (trip != null) "Ver viaje" else "Elegir destino", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
@@ -150,13 +156,13 @@ fun HomeScreen(
                 snap == null -> "Buscando tu ubicación…"
                 else -> "Faltan ${formatDistance(snap.remainingM)}" + (snap.etaSeconds?.let { " · ~${formatDuration(it)}" } ?: "")
             }
-            ActionCard("Hacia ${trip.active.destination.name}", subtitle, onOpenTrip)
+            ActionCard("Hacia ${trip.active.destination.name}", subtitle, onOpenTrip, Modifier.enterStaggered(4))
         } else {
-            ActionCard("Elegir mi parada", "Te aviso antes de llegar", onPickDestination)
+            ActionCard("Elegir mi parada", "Te aviso antes de llegar", onPickDestination, Modifier.enterStaggered(4))
         }
 
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.enterStaggered(5), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(
                 Modifier
                     .weight(1f)
@@ -164,7 +170,7 @@ fun HomeScreen(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(18.dp),
             ) {
-                Text("${s.trips}", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurface)
+                AnimatedCount(s.trips, MaterialTheme.typography.headlineLarge, MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(18.dp))
                 Text("Viajes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -178,7 +184,7 @@ fun HomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Star, null, tint = Orange, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("${s.onTime}", style = MaterialTheme.typography.headlineLarge, color = Orange)
+                    AnimatedCount(s.onTime, MaterialTheme.typography.headlineLarge, Orange)
                 }
                 Spacer(Modifier.height(18.dp))
                 Text("Paradas a tiempo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f))
@@ -187,16 +193,16 @@ fun HomeScreen(
 
         if (data.favorites.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
-            Text("Favoritos", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+            Text("Favoritos", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.enterStaggered(6))
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (f in data.favorites) {
+                for ((i, f) in data.favorites.withIndex()) {
                     Row(
                         Modifier
+                            .enterStaggered(7 + i)
                             .width(200.dp)
-                            .clip(RoundedCornerShape(22.dp))
+                            .pressClickable(shape = RoundedCornerShape(22.dp), pressedScale = 0.96f) { onStartFavorite(f) }
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { onStartFavorite(f) }
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

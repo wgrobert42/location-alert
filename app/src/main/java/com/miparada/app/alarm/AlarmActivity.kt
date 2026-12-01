@@ -17,6 +17,16 @@ import com.miparada.app.ui.theme.MiParadaTheme
 
 /** Shown over the lock screen by the alarm notification's full-screen intent. */
 class AlarmActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        com.miparada.app.trip.AppVisibility.foreground.value = true
+    }
+
+    override fun onPause() {
+        com.miparada.app.trip.AppVisibility.foreground.value = false
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 27) {
@@ -37,7 +47,7 @@ class AlarmActivity : ComponentActivity() {
                 else -> isSystemInDarkTheme()
             }
             MiParadaTheme(dark) {
-                AlarmScreen(ui?.active?.destination, ui?.snapshot?.remainingM) {
+                AlarmScreen(ui?.active?.destination, ui?.snapshot?.remainingM, ui?.arrivedAt ?: System.currentTimeMillis()) {
                     TripController.dismissAlarm(this)
                     finish()
                 }

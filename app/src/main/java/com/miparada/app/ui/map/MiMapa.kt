@@ -3,6 +3,15 @@ package com.miparada.app.ui.map
 import android.graphics.RectF
 import android.view.Gravity
 import android.view.View
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -11,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -29,13 +39,16 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Point
 
 /**
- * The app's map. Draws the user (blue dot), the destination (orange), the alert
- * radius and a dashed line between them. Re-frames only when [frameKey] changes,
- * on the first fix, or when [focusUserKey] changes (centre on the user).
+ * The app's map. Draws the user (blue dot, or a live bus during a trip), the
+ * destination, an animated alert radius and a dashed line between them. All
+ * per-frame work (marker glide, pulse, radius) goes straight to the map, without
+ * recomposing.
  */
 @Composable
 fun MiMapa(
@@ -45,28 +58,45 @@ fun MiMapa(
     destination: LatLon? = null,
     radiusM: Double? = null,
     showRoute: Boolean = true,
+    busMode: Boolean = false,
     interactive: Boolean = true,
+    autoFrame: Boolean = true,
     frameKey: Any? = Unit,
     focusUserKey: Int = 0,
     paddingDp: Int = 56,
     bottomPaddingDp: Int = 0,
     onLongPress: ((LatLon) -> Unit)? = null,
     onBusStop: ((Place) -> Unit)? = null,
+    onUserMovedMap: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember {
         val options = MapLibreMapOptions.createFromAttributes(context)
-            .textureMode(true) // so rounded corners and scrolling clip the map correctly
+            .textureMode(true) // so rounded corners, fades and scrolling clip the map correctly
             .logoEnabled(false)
             .compassEnabled(false)
         MapView(context, options).also { it.onCreate(null) }
     }
+    val busImage = remember { busMarkerBitmap(context) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var framed by remember { mutableStateOf(false) }
     val longPress by rememberUpdatedState(onLongPress)
     val busStop by rememberUpdatedState(onBusStop)
+    val userMoved by rememberUpdatedState(onUserMovedMap)
+    val currentDestination by rememberUpdatedState(destination)
+    val currentShowRoute by rememberUpdatedState(showRoute)
+
+    val motion = remember { MarkerMotion() }
+    val radius = remember { Animatable(0f) }
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val pulseT = pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1_700, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        label = "pulseT",
+    )
 
     DisposableEffect(lifecycle, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -104,6 +134,9 @@ fun MiMapa(
                 cb(stop)
                 true
             }
+            m.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) userMoved?.invoke()
+            }
             map = m
         }
     }
@@ -111,39 +144,102 @@ fun MiMapa(
     LaunchedEffect(map, dark) {
         val m = map ?: return@LaunchedEffect
         style = null
-        m.setStyle(Style.Builder().fromJson(MapStyle.build(dark))) { s -> style = s }
+        m.setStyle(Style.Builder().fromJson(MapStyle.build(dark)).withImage(MapStyle.BUS_IMAGE, busImage)) { s -> style = s }
     }
 
     LaunchedEffect(map, interactive) {
         map?.uiSettings?.setAllGesturesEnabled(interactive)
     }
 
-    LaunchedEffect(style, user, destination, radiusM, showRoute) {
+    // Marker position glides between fixes.
+    LaunchedEffect(user) { motion.moveTo(user) }
+
+    // Radius grows from zero for a new destination and springs to new values.
+    val lastDestination = remember { arrayOfNulls<LatLon>(1) }
+    LaunchedEffect(destination, radiusM) {
+        if (radiusM == null || destination == null) {
+            radius.snapTo(0f)
+            lastDestination[0] = destination
+            return@LaunchedEffect
+        }
+        if (destination != lastDestination[0]) {
+            radius.snapTo(0f)
+            lastDestination[0] = destination
+        }
+        radius.animateTo(radiusM.toFloat(), spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow))
+    }
+
+    // Per-frame map updates, outside composition.
+    LaunchedEffect(style) {
         val s = style ?: return@LaunchedEffect
-        runCatching {
-            (s.getSource(MapStyle.SOURCE_USER) as? GeoJsonSource)?.setGeoJson(GeoJson.point(user))
-            (s.getSource(MapStyle.SOURCE_DEST) as? GeoJsonSource)?.setGeoJson(GeoJson.point(destination))
-            (s.getSource(MapStyle.SOURCE_RADIUS) as? GeoJsonSource)?.setGeoJson(GeoJson.circle(destination, radiusM))
-            (s.getSource(MapStyle.SOURCE_ROUTE) as? GeoJsonSource)
-                ?.setGeoJson(if (showRoute) GeoJson.line(user, destination) else GeoJson.line(null, null))
+        val userSrc = s.getSource(MapStyle.SOURCE_USER) as? GeoJsonSource
+        val routeSrc = s.getSource(MapStyle.SOURCE_ROUTE) as? GeoJsonSource
+        snapshotFlow { Triple(motion.current, currentDestination, currentShowRoute) }.collect { (u, d, route) ->
+            runCatching {
+                userSrc?.setGeoJson(GeoJson.point(u))
+                routeSrc?.setGeoJson(if (route) GeoJson.line(u, d) else GeoJson.line(null, null))
+            }
+        }
+    }
+    LaunchedEffect(style) {
+        val s = style ?: return@LaunchedEffect
+        val destSrc = s.getSource(MapStyle.SOURCE_DEST) as? GeoJsonSource
+        val radiusSrc = s.getSource(MapStyle.SOURCE_RADIUS) as? GeoJsonSource
+        snapshotFlow { currentDestination to radius.value }.collect { (d, r) ->
+            runCatching {
+                destSrc?.setGeoJson(GeoJson.point(d))
+                radiusSrc?.setGeoJson(GeoJson.circle(d, if (r > 1f) r.toDouble() else null))
+            }
         }
     }
 
-    LaunchedEffect(map, frameKey, user != null, destination) {
+    // Bus instead of the dot during a trip, with a pulsing orange halo.
+    LaunchedEffect(style, busMode) {
+        val s = style ?: return@LaunchedEffect
+        runCatching {
+            s.getLayer(MapStyle.BUS_LAYER)?.setProperties(PropertyFactory.visibility(if (busMode) Property.VISIBLE else Property.NONE))
+            s.getLayer(MapStyle.USER_DOT_LAYER)?.setProperties(PropertyFactory.visibility(if (busMode) Property.NONE else Property.VISIBLE))
+        }
+        val halo = s.getLayer(MapStyle.USER_HALO_LAYER) ?: return@LaunchedEffect
+        if (!busMode) {
+            runCatching {
+                halo.setProperties(
+                    PropertyFactory.circleRadius(18f),
+                    PropertyFactory.circleOpacity(0.18f),
+                    PropertyFactory.circleColor(if (dark) "#4C8DFF" else "#1A73E8"),
+                )
+            }
+            return@LaunchedEffect
+        }
+        runCatching { halo.setProperties(PropertyFactory.circleColor("#FF6A00")) }
+        snapshotFlow { pulseT.value }.collect { t ->
+            runCatching {
+                halo.setProperties(
+                    PropertyFactory.circleRadius(22f + 24f * t),
+                    PropertyFactory.circleOpacity(0.38f * (1f - t)),
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(map, frameKey, user != null, destination, autoFrame) {
         val m = map ?: return@LaunchedEffect
+        if (!autoFrame) return@LaunchedEffect
         if (user == null && destination == null) {
             if (!framed) m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(40.4168, -3.7038), 5.0))
             return@LaunchedEffect
         }
         val animate = framed
         framed = true
-        mapView.post { frame(m, mapView, user, destination, paddingDp, bottomPaddingDp, animate) }
+        val u = motion.current ?: user
+        mapView.post { frame(m, mapView, u, destination, paddingDp, bottomPaddingDp, animate) }
     }
 
     LaunchedEffect(map, focusUserKey) {
         val m = map ?: return@LaunchedEffect
-        if (focusUserKey == 0 || user == null) return@LaunchedEffect
-        m.easeCamera(CameraUpdateFactory.newLatLngZoom(LatLng(user.lat, user.lon), 16.0), 600)
+        val u = motion.current ?: user
+        if (focusUserKey == 0 || u == null) return@LaunchedEffect
+        m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(u.lat, u.lon), 16.0), 700)
     }
 
     AndroidView(factory = { mapView }, modifier = modifier)
@@ -186,5 +282,5 @@ private fun frame(
         user != null -> CameraUpdateFactory.newLatLngZoom(LatLng(user.lat, user.lon), 15.0)
         else -> return
     }
-    if (animate) m.easeCamera(update, 700) else m.moveCamera(update)
+    if (animate) m.animateCamera(update, 900) else m.moveCamera(update)
 }

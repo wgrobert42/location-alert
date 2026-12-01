@@ -41,7 +41,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.miparada.app.R
 import com.miparada.app.ui.PermissionStatus
+import com.miparada.app.ui.components.AnimatedProgressBar
 import com.miparada.app.ui.components.FilterPill
+import com.miparada.app.ui.components.enterStaggered
+import com.miparada.app.ui.components.pressClickable
 import com.miparada.app.ui.theme.Orange
 import com.miparada.app.ui.theme.White
 import com.miparada.core.AppData
@@ -51,7 +54,7 @@ import com.miparada.core.stats
 import java.util.Locale
 import kotlin.math.roundToInt
 
-enum class Fixable { LOCATION, LOCATION_ON, NOTIFICATIONS, FULL_SCREEN, BATTERY }
+enum class Fixable { LOCATION, LOCATION_ON, NOTIFICATIONS, FULL_SCREEN, OVERLAY, BATTERY }
 
 @Composable
 fun SettingsScreen(
@@ -77,11 +80,11 @@ fun SettingsScreen(
             .statusBarsPadding()
             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
     ) {
-        Text("Ajustes", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.onBackground)
+        Text("Ajustes", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.enterStaggered(0))
         Spacer(Modifier.height(18.dp))
 
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.inverseSurface).padding(18.dp),
+            Modifier.enterStaggered(1).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.inverseSurface).padding(18.dp),
         ) {
             Row(Modifier.fillMaxWidth()) {
                 BigStat("${s.trips}", "Viajes", Modifier.weight(1f), White)
@@ -90,9 +93,7 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(14.dp))
             val ratio = if (s.trips == 0) 0f else s.onTime.toFloat() / s.trips
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(White.copy(alpha = 0.15f))) {
-                Box(Modifier.fillMaxWidth(ratio).height(6.dp).clip(CircleShape).background(Orange))
-            }
+            AnimatedProgressBar(ratio, track = White.copy(alpha = 0.15f), fill = Orange, height = 6.dp)
             Spacer(Modifier.height(8.dp))
             Text(
                 "Paradas a tiempo: ${(ratio * 100).roundToInt()} %",
@@ -140,8 +141,8 @@ fun SettingsScreen(
         ) { v -> onUpdate { it.copy(vibrateWhenSilent = v) } }
         Spacer(Modifier.height(8.dp))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable { testResult = onTestSound() }.padding(16.dp),
+            Modifier.fillMaxWidth().pressClickable(shape = RoundedCornerShape(20.dp), pressedScale = 0.97f) { testResult = onTestSound() }
+                .background(MaterialTheme.colorScheme.surfaceVariant).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(painterResource(R.drawable.ic_volume), null, tint = Orange, modifier = Modifier.size(22.dp))
@@ -168,6 +169,7 @@ fun SettingsScreen(
         PermissionRow("Ubicación del móvil encendida", perms.locationOn) { onFix(Fixable.LOCATION_ON) }
         PermissionRow("Notificaciones", perms.notifications) { onFix(Fixable.NOTIFICATIONS) }
         PermissionRow("Alarma a pantalla completa", perms.fullScreen) { onFix(Fixable.FULL_SCREEN) }
+        PermissionRow("Alarma sobre otras apps", perms.overlay) { onFix(Fixable.OVERLAY) }
         PermissionRow("Sin restricciones de batería", perms.batteryUnrestricted) { onFix(Fixable.BATTERY) }
 
         Spacer(Modifier.height(28.dp))

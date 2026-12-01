@@ -1,5 +1,6 @@
 package com.miparada.app.alarm
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -11,7 +12,9 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import com.miparada.app.trip.AppVisibility
 import com.miparada.app.trip.Notifications
+import com.miparada.app.trip.TripService
 import com.miparada.core.AlertPlan
 import com.miparada.core.Place
 import com.miparada.core.RingerMode
@@ -28,6 +31,7 @@ class AlarmController(private val context: Context, private val onAutoStop: () -
     private val handler = Handler(Looper.getMainLooper())
     private var player: ChimePlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private val overlay = AlarmOverlay(context)
     private val autoStop = Runnable {
         stop()
         onAutoStop()
@@ -57,11 +61,18 @@ class AlarmController(private val context: Context, private val onAutoStop: () -
         Notifications.post(context, Notifications.ID_ALERT, Notifications.preAlert(context, place))
     }
 
-    fun start(place: Place, settings: Settings) {
+    fun start(place: Place, settings: Settings, remainingM: Double?, arrivedAt: Long) {
         stop()
         val plan = plan(settings)
         acquireWakeLock()
         Notifications.post(context, Notifications.ID_ALERT, Notifications.alarm(context, place))
+        // Locked or screen off: the notification's full-screen intent shows the alarm.
+        // App open: the app shows it. In another app: draw it over that app.
+        if (shouldOverlay()) {
+            overlay.show(place, remainingM, arrivedAt) {
+                context.startService(TripService.intent(context, TripService.ACTION_DISMISS))
+            }
+        }
         if (plan.vibrate) vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 1))
         player = ChimePlayer(context, plan.sound, if (plan.sound == SoundRoute.HEADPHONES) headphones() else null)
             .also { it.start() }
@@ -78,8 +89,16 @@ class AlarmController(private val context: Context, private val onAutoStop: () -
         return plan
     }
 
+    private fun shouldOverlay(): Boolean {
+        val power = context.getSystemService(PowerManager::class.java)
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        return android.provider.Settings.canDrawOverlays(context) &&
+            power.isInteractive && !keyguard.isKeyguardLocked && !AppVisibility.foreground.value
+    }
+
     fun stop() {
         handler.removeCallbacks(autoStop)
+        overlay.hide()
         vibrator.cancel()
         player?.stop()
         player = null
@@ -110,6 +129,6 @@ class AlarmController(private val context: Context, private val onAutoStop: () -
     }
 
     companion object {
-        const val AUTO_STOP_MS = 120_000L
+        const val AUTO_STOP_MS = 60_000L
     }
 }
