@@ -17,3 +17,11 @@ fun distanceMeters(a: LatLon, b: LatLon): Double {
         cos(Math.toRadians(a.lat)) * cos(Math.toRadians(b.lat)) * sin(dLon / 2).let { it * it }
     return 2 * EARTH_RADIUS_M * asin(sqrt(h.coerceIn(0.0, 1.0)))
 }
+
+/** Linear interpolation between two positions (t clamped to 0..1), for smooth marker motion. */
+fun lerp(a: LatLon, b: LatLon, t: Double): LatLon {
+    val k = t.coerceIn(0.0, 1.0)
+    if (k == 0.0) return a
+    if (k == 1.0) return b
+    return LatLon(a.lat + (b.lat - a.lat) * k, a.lon + (b.lon - a.lon) * k)
+}

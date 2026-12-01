@@ -55,8 +55,22 @@ class MapStyleTest {
     @Test
     fun overlaysAreOnTopInOrder() {
         val ids = layers(parse(false)).map { it["id"]!!.jsonPrimitive.content }
-        val tail = ids.takeLast(7)
-        assertEquals(listOf("radius-fill", "radius-line", "route-line", "dest-dot", "dest-center", "user-halo", "user-dot"), tail)
+        val tail = ids.takeLast(8)
+        assertEquals(
+            listOf("radius-fill", "radius-line", "route-line", "dest-dot", "dest-center", "user-halo", "user-dot", MapStyle.BUS_LAYER),
+            tail,
+        )
+    }
+
+    @Test
+    fun busLayerIsLastAndHidden() {
+        val bus = layers(parse(true)).last()
+        assertEquals(MapStyle.BUS_LAYER, bus["id"]!!.jsonPrimitive.content)
+        assertEquals("symbol", bus["type"]!!.jsonPrimitive.content)
+        assertEquals(MapStyle.SOURCE_USER, bus["source"]!!.jsonPrimitive.content)
+        val layout = bus["layout"]!!.jsonObject
+        assertEquals(MapStyle.BUS_IMAGE, layout["icon-image"]!!.jsonPrimitive.content)
+        assertEquals("none", layout["visibility"]!!.jsonPrimitive.content)
     }
 
     @Test

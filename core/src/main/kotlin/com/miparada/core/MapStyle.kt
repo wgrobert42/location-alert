@@ -11,6 +11,10 @@ object MapStyle {
     const val SOURCE_DEST = "dest"
     const val SOURCE_ROUTE = "route"
     const val SOURCE_RADIUS = "radius"
+    const val BUS_IMAGE = "bus-marker"
+    const val BUS_LAYER = "user-bus"
+    const val USER_DOT_LAYER = "user-dot"
+    const val USER_HALO_LAYER = "user-halo"
 
     private const val ORANGE = "#FF6A00"
 
@@ -140,10 +144,13 @@ object MapStyle {
                 "paint":{"circle-radius":10,"circle-color":"$ORANGE","circle-stroke-color":"#FFFFFF","circle-stroke-width":3}}""",
             """{"id":"dest-center","type":"circle","source":"$SOURCE_DEST",
                 "paint":{"circle-radius":3.5,"circle-color":"#FFFFFF"}}""",
-            """{"id":"user-halo","type":"circle","source":"$SOURCE_USER",
+            """{"id":"$USER_HALO_LAYER","type":"circle","source":"$SOURCE_USER",
                 "paint":{"circle-radius":18,"circle-color":"${p.user}","circle-opacity":0.18}}""",
-            """{"id":"user-dot","type":"circle","source":"$SOURCE_USER",
+            """{"id":"$USER_DOT_LAYER","type":"circle","source":"$SOURCE_USER",
                 "paint":{"circle-radius":7,"circle-color":"${p.user}","circle-stroke-color":"#FFFFFF","circle-stroke-width":2.5}}""",
+            """{"id":"$BUS_LAYER","type":"symbol","source":"$SOURCE_USER",
+                "layout":{"icon-image":"$BUS_IMAGE","icon-allow-overlap":true,"icon-ignore-placement":true,
+                          "icon-size":1,"visibility":"none"}}""",
         )
         return """
             {"version":8,"name":"Mi Parada ${if (dark) "oscuro" else "claro"}",
