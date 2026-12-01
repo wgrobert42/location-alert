@@ -56,6 +56,7 @@ import com.miparada.core.AlertPlan
 import com.miparada.core.SoundRoute
 import com.miparada.core.formatDistance
 import com.miparada.core.formatDuration
+import com.miparada.core.formatEta
 import kotlin.math.roundToInt
 
 fun alertModeText(plan: AlertPlan?): Pair<Int, String> = when {
@@ -157,7 +158,7 @@ fun TripScreen(trip: TripUi, dark: Boolean, onBack: () -> Unit, onCancel: () -> 
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Stat(formatDistance(trip.active.radiusM.toDouble()), "Aviso", Modifier.weight(1f))
-                    Stat(snap?.etaSeconds?.let { "~${formatDuration(it)}" } ?: "—", "Llegada", Modifier.weight(1f))
+                    Stat(snap?.etaSeconds?.let { formatEta(it) } ?: "—", "Llegada", Modifier.weight(1f))
                     Stat(
                         trip.fix?.speedMps?.takeIf { it > 0.5f }?.let { "${(it * 3.6f).roundToInt()} km/h" } ?: "—",
                         "Velocidad",

@@ -130,7 +130,7 @@ shot 08-inicio-oscuro
 
 adb logcat -d -b crash > "$OUT/crash.log" || true
 if [ -s "$OUT/crash.log" ]; then log "CRASHES FOUND:"; head -40 "$OUT/crash.log" | tee -a "$OUT/smoke.log"; FAIL=1; else log "no crashes"; fi
-adb logcat -d -s MiParada:V > "$OUT/miparada.log" || true
+adb logcat -d -s MiParada:V Mbgl:V Mbgl-GeoJsonSource:V > "$OUT/miparada.log" || true
 adb logcat -d | grep -i -E "AndroidRuntime|LocationManagerService|GnssLocationProvider|FusedLocation" | tail -200 > "$OUT/app.log" || true
 log "result: $([ $FAIL = 0 ] && echo PASS || echo FAIL)"
 exit 0

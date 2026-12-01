@@ -19,3 +19,9 @@ fun formatDuration(seconds: Double): String {
     if (minutes < 60) return "$minutes min"
     return String.format(spanish, "%d h %02d min", minutes / 60, minutes % 60)
 }
+
+/** Estimated time of arrival: "< 1 min", "~4 min". */
+fun formatEta(seconds: Double): String {
+    val d = formatDuration(seconds)
+    return if (d.startsWith("<")) d else "~$d"
+}

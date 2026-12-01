@@ -65,14 +65,13 @@ class AlarmController(private val context: Context, private val onAutoStop: () -
         stop()
         val plan = plan(settings)
         acquireWakeLock()
-        Notifications.post(context, Notifications.ID_ALERT, Notifications.alarm(context, place))
+        // In another app: draw the alarm over it (no banner on top of it).
         // Locked or screen off: the notification's full-screen intent shows the alarm.
-        // App open: the app shows it. In another app: draw it over that app.
-        if (shouldOverlay()) {
-            overlay.show(place, remainingM, arrivedAt) {
-                context.startService(TripService.intent(context, TripService.ACTION_DISMISS))
-            }
+        // App open: the app shows it.
+        val overlaid = shouldOverlay() && overlay.show(place, remainingM, arrivedAt) {
+            context.startService(TripService.intent(context, TripService.ACTION_DISMISS))
         }
+        if (!overlaid) Notifications.post(context, Notifications.ID_ALERT, Notifications.alarm(context, place))
         if (plan.vibrate) vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 1))
         player = ChimePlayer(context, plan.sound, if (plan.sound == SoundRoute.HEADPHONES) headphones() else null)
             .also { it.start() }

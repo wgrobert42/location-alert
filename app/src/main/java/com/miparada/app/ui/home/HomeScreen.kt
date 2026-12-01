@@ -53,6 +53,7 @@ import com.miparada.core.AppData
 import com.miparada.core.Favorite
 import com.miparada.core.formatDistance
 import com.miparada.core.formatDuration
+import com.miparada.core.formatEta
 import com.miparada.core.stats
 
 data class Notice(val title: String, val text: String, val action: String, val onClick: () -> Unit)
@@ -154,7 +155,7 @@ fun HomeScreen(
             val snap = trip.snapshot
             val subtitle = when {
                 snap == null -> "Buscando tu ubicación…"
-                else -> "Faltan ${formatDistance(snap.remainingM)}" + (snap.etaSeconds?.let { " · ~${formatDuration(it)}" } ?: "")
+                else -> "Faltan ${formatDistance(snap.remainingM)}" + (snap.etaSeconds?.let { " · ${formatEta(it)}" } ?: "")
             }
             ActionCard("Hacia ${trip.active.destination.name}", subtitle, onOpenTrip, Modifier.enterStaggered(4))
         } else {

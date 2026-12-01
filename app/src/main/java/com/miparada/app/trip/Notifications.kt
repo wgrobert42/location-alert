@@ -19,6 +19,7 @@ import com.miparada.core.Place
 import com.miparada.core.TripSnapshot
 import com.miparada.core.formatDistance
 import com.miparada.core.formatDuration
+import com.miparada.core.formatEta
 
 object Notifications {
     const val CH_TRIP = "trip"
@@ -74,7 +75,7 @@ object Notifications {
             snapshot.arrived -> "¡Has llegado! Viaje completado"
             else -> buildString {
                 append("Faltan ${formatDistance(snapshot.remainingM)}")
-                snapshot.etaSeconds?.let { append(" · ~${formatDuration(it)}") }
+                snapshot.etaSeconds?.let { append(" · ${formatEta(it)}") }
             }
         }
         return NotificationCompat.Builder(context, CH_TRIP)

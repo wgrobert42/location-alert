@@ -1,6 +1,7 @@
 package com.miparada.app.ui.map
 
 import android.graphics.RectF
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import androidx.compose.animation.core.Animatable
@@ -175,10 +176,12 @@ fun MiMapa(
         val userSrc = s.getSource(MapStyle.SOURCE_USER) as? GeoJsonSource
         val routeSrc = s.getSource(MapStyle.SOURCE_ROUTE) as? GeoJsonSource
         snapshotFlow { Triple(motion.current, currentDestination, currentShowRoute) }.collect { (u, d, route) ->
+            // Synchronous: these change every frame, and async updates would keep replacing
+            // each other before any is applied, so the bus would never be drawn.
             runCatching {
-                userSrc?.setGeoJson(GeoJson.point(u))
-                routeSrc?.setGeoJson(if (route) GeoJson.line(u, d) else GeoJson.line(null, null))
-            }
+                userSrc?.setGeoJsonSync(GeoJson.point(u))
+                routeSrc?.setGeoJsonSync(if (route) GeoJson.line(u, d) else GeoJson.line(null, null))
+            }.onFailure { Log.w("MiParada", "user overlay update failed", it) }
         }
     }
     LaunchedEffect(style) {
@@ -187,9 +190,9 @@ fun MiMapa(
         val radiusSrc = s.getSource(MapStyle.SOURCE_RADIUS) as? GeoJsonSource
         snapshotFlow { currentDestination to radius.value }.collect { (d, r) ->
             runCatching {
-                destSrc?.setGeoJson(GeoJson.point(d))
-                radiusSrc?.setGeoJson(GeoJson.circle(d, if (r > 1f) r.toDouble() else null))
-            }
+                destSrc?.setGeoJsonSync(GeoJson.point(d))
+                radiusSrc?.setGeoJsonSync(GeoJson.circle(d, if (r > 1f) r.toDouble() else null))
+            }.onFailure { Log.w("MiParada", "destination overlay update failed", it) }
         }
     }
 

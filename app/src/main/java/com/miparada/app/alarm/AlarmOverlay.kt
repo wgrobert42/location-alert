@@ -48,6 +48,7 @@ class AlarmOverlay(private val context: Context) {
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT,
@@ -55,6 +56,8 @@ class AlarmOverlay(private val context: Context) {
                 if (Build.VERSION.SDK_INT >= 28) {
                     layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 }
+                // Draw under the status and navigation bars too: truly edge to edge.
+                if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
             }
             windowManager.addView(v, params)
             view = v
